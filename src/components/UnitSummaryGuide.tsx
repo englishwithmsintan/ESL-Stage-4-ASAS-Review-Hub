@@ -187,24 +187,24 @@ export default function UnitSummaryGuide({ onNavigateTab }: UnitSummaryGuideProp
           <div className="p-4 bg-lime-50 rounded-2xl border-2 border-[#78c222] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h4 className="text-base font-black text-[#560e51] mb-1">
-                SD Auliya Stage 4 ASAS Three-Paper Format (45 Minutes Each)
+                SD Auliya Stage 4 ASAS Three-Paper Format (45 Minutes Total · 1 Sitting)
               </h4>
               <p className="text-xs text-slate-700">
-                Cambridge Primary Progression Test / ASAS Alignment covering Units 1–5 Reading &amp; Usage, Listening, and Writing.
+                All three papers (Reading &amp; Usage, Listening, and Writing) are completed in one 45-minute sitting. Recommended pace: <strong>20m Paper 1 + 12m Paper 2 + 13m Paper 3</strong>.
               </p>
             </div>
             <button
               onClick={() => { onNavigateTab('mock-sat'); sound.playClick(); }}
               className="px-4 py-2 bg-[#560e51] text-[#78c222] font-black text-xs uppercase rounded-xl border-2 border-[#560e51] cursor-pointer shrink-0"
             >
-              Launch Papers 1–3 Mock Test →
+              Launch 45m 3-Paper Test →
             </button>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="p-5 bg-white rounded-2xl border-3 border-[#560e51] shadow-[4px_4px_0px_0px_#560e51] space-y-2">
               <span className="text-xs font-black uppercase text-[#9b2c98] block">Paper 1: Reading &amp; Usage</span>
-              <p className="text-xl font-black text-slate-900 font-mono">34 Questions · 45m</p>
+              <p className="text-xl font-black text-slate-900 font-mono">34 Questions · ~20m target</p>
               <ul className="text-xs text-slate-700 space-y-1 list-disc pl-4">
                 <li><strong>Part 1 (Q1–5):</strong> Gapped spelling with picture clues.</li>
                 <li><strong>Part 2 (Q6–12):</strong> Framed notes, phone texts, monitors &amp; signs (A/B/C).</li>
@@ -217,7 +217,7 @@ export default function UnitSummaryGuide({ onNavigateTab }: UnitSummaryGuideProp
 
             <div className="p-5 bg-white rounded-2xl border-3 border-[#560e51] shadow-[4px_4px_0px_0px_#560e51] space-y-2">
               <span className="text-xs font-black uppercase text-[#43780a] block">Paper 2: Listening</span>
-              <p className="text-xl font-black text-slate-900 font-mono">17 Questions · 45m</p>
+              <p className="text-xl font-black text-slate-900 font-mono">17 Questions · ~12m target</p>
               <ul className="text-xs text-slate-700 space-y-1 list-disc pl-4">
                 <li><strong>Part 1 (Q1–7):</strong> Seven short dialogues with 3-picture choices (A, B, or C).</li>
                 <li><strong>Part 2 (Q8–12):</strong> Five speaker conversations with text options (A, B, or C).</li>
@@ -227,7 +227,7 @@ export default function UnitSummaryGuide({ onNavigateTab }: UnitSummaryGuideProp
 
             <div className="p-5 bg-white rounded-2xl border-3 border-[#560e51] shadow-[4px_4px_0px_0px_#560e51] space-y-2">
               <span className="text-xs font-black uppercase text-amber-700 block">Paper 3: Writing</span>
-              <p className="text-xl font-black text-slate-900 font-mono">11 Tasks (20 Marks) · 45m</p>
+              <p className="text-xl font-black text-slate-900 font-mono">11 Tasks (20 Marks) · ~13m target</p>
               <ul className="text-xs text-slate-700 space-y-1 list-disc pl-4">
                 <li><strong>Part 1 (Q1–4):</strong> Sentence anagrams (unscramble letters).</li>
                 <li><strong>Part 2 (Q5–8):</strong> Three word-order sentences + one 6-line email sequence task.</li>

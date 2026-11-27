@@ -234,7 +234,7 @@ export default function App() {
                 </h2>
                 <p className="text-sm sm:text-base font-bold text-slate-700 leading-relaxed">
                   Complete Cambridge Stage 4 preparation across <strong>Units 1–5</strong> (Community, Earth &amp; Space, Homes, Food, and Adventures)! 
-                  Review 45 bilingual flashcards, drill every Unit 1–5 grammar rule, practice with audio &amp; writing studios, and conquer our brand-new parallel <strong>ASAS Papers 1, 2 &amp; 3 Mock Assessment</strong>!
+                  Review 45 bilingual flashcards, drill every Unit 1–5 grammar rule, and manage your <strong>45-minute 1-day exam sitting</strong> across all 3 parallel <strong>ASAS Papers (Paper 1, 2 &amp; 3)</strong>!
                 </p>
                 <div className="flex flex-wrap gap-3 pt-2 justify-center md:justify-start">
                   <button
@@ -244,7 +244,7 @@ export default function App() {
                     }}
                     className="px-6 py-3 bg-[#78c222] hover:bg-[#68ab1c] text-[#560e51] font-black text-xs sm:text-sm uppercase tracking-wide rounded-xl border-2 border-[#560e51] shadow-[3px_3px_0px_0px_#560e51] cursor-pointer flex items-center gap-2"
                   >
-                    <Award className="h-4 w-4" /> Start ASAS Papers 1–3 Mock Test 📝
+                    <Award className="h-4 w-4" /> Start 45m 3-Paper Mock Test 📝
                   </button>
                   <button
                     onClick={() => {
@@ -430,10 +430,10 @@ export default function App() {
                   <div className="w-12 h-12 bg-rose-100 rounded-2xl flex items-center justify-center border-2 border-[#560e51] shadow-[2px_2px_0px_0px_#560e51] mb-3">
                     <Award className="h-6 w-6 text-rose-700" />
                   </div>
-                  <span className="text-[10px] font-mono font-black uppercase text-rose-700">Papers 1, 2 &amp; 3 Parallel Mock</span>
-                  <h3 className="text-xl font-black text-[#560e51] uppercase tracking-tight mt-1">ASAS Mock Test 📝</h3>
+                  <span className="text-[10px] font-mono font-black uppercase text-rose-700">45m All-3-Papers Simulator</span>
+                  <h3 className="text-xl font-black text-[#560e51] uppercase tracking-tight mt-1">ASAS 45m Mock Test 📝</h3>
                   <p className="text-xs font-bold text-slate-600 leading-relaxed mt-1">
-                    Full SD Auliya Stage 4 ASAS simulation: Paper 1 Reading &amp; Usage (34), Paper 2 Listening Audio (17), and Paper 3 Writing (20)!
+                    Practice pacing 45 minutes total across Paper 1 (20m), Paper 2 Listening (12m), and Paper 3 Writing (13m) with live checkpoints!
                   </p>
                 </div>
                 <span className="text-xs font-black text-[#560e51] uppercase flex items-center gap-1 font-mono pt-2">

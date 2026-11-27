@@ -24,7 +24,6 @@ import {
   XCircle,
   RotateCcw,
   Award,
-  HelpCircle,
   BookOpen,
   Headphones,
   PenTool,
@@ -32,10 +31,20 @@ import {
   EyeOff,
   ArrowUp,
   ArrowDown,
-  Sparkles,
+  ArrowRight,
+  Play,
+  Pause,
+  AlertTriangle,
   FileCheck2
 } from 'lucide-react';
 import { motion } from 'motion/react';
+
+const TOTAL_EXAM_SECONDS = 45 * 60;
+const PAPER_TARGET_SECONDS: Record<1 | 2 | 3, number> = {
+  1: 20 * 60, // 20 mins target for Paper 1 (34 marks)
+  2: 12 * 60, // 12 mins target for Paper 2 (17 marks)
+  3: 13 * 60  // 13 mins target for Paper 3 (20 marks)
+};
 
 interface SATMockExamProps {
   progress: StudentProgress;
@@ -292,8 +301,13 @@ export default function SATMockExam({
 }: SATMockExamProps) {
   const [activePaper, setActivePaper] = useState<1 | 2 | 3>(1);
   const [examMode, setExamMode] = useState<'practice' | 'exam'>('practice');
-  const [timeLeft, setTimeLeft] = useState<number>(45 * 60);
+  const [timeLeft, setTimeLeft] = useState<number>(TOTAL_EXAM_SECONDS);
   const [isTimerRunning, setIsTimerRunning] = useState<boolean>(false);
+  const [paperTimeSpent, setPaperTimeSpent] = useState<{ 1: number; 2: number; 3: number }>({ 1: 0, 2: 0, 3: 0 });
+  const [fullExamSubmitted, setFullExamSubmitted] = useState<boolean>(false);
+  const [isAutoSubmitted, setIsAutoSubmitted] = useState<boolean>(false);
+  const [pacingAlert, setPacingAlert] = useState<{ message: string; targetPaper?: 1 | 2 | 3 } | null>(null);
+  const [triggeredMilestones, setTriggeredMilestones] = useState<{ p1?: boolean; p2?: boolean; last5?: boolean }>({});
 
   // Paper 1 State (Q1–34)
   const [p1Answers, setP1Answers] = useState<{ [qId: string]: string }>({});
@@ -320,10 +334,14 @@ export default function SATMockExam({
   const [revealedHints, setRevealedHints] = useState<{ [id: string]: boolean }>({});
   const [checkedPractice, setCheckedPractice] = useState<{ [id: string]: boolean }>({});
 
-  // Timer Effect
+  // Timer Effect: counts down shared 45:00 clock & tracks seconds spent on active paper
   useEffect(() => {
-    if (!isTimerRunning || examMode !== 'exam') return;
+    if (!isTimerRunning || examMode !== 'exam' || fullExamSubmitted) return;
     const interval = setInterval(() => {
+      setPaperTimeSpent((prev) => ({
+        ...prev,
+        [activePaper]: prev[activePaper] + 1
+      }));
       setTimeLeft((prev) => {
         if (prev <= 1) {
           setIsTimerRunning(false);
@@ -334,7 +352,37 @@ export default function SATMockExam({
       });
     }, 1000);
     return () => clearInterval(interval);
-  }, [isTimerRunning, examMode]);
+  }, [isTimerRunning, examMode, fullExamSubmitted, activePaper]);
+
+  // Pacing Milestone Checkpoints during the 45-minute 3-paper sprint
+  useEffect(() => {
+    if (examMode !== 'exam' || fullExamSubmitted || !isTimerRunning) return;
+    if (timeLeft <= 25 * 60 && timeLeft > 13 * 60 && !triggeredMilestones.p1) {
+      setTriggeredMilestones((prev) => ({ ...prev, p1: true }));
+      if (activePaper === 1) {
+        sound.playClick();
+        setPacingAlert({
+          message: '25:00 left (20 minutes used)! Checkpoint reached: move to Paper 2 (Listening) now to keep 12m for Listening and 13m for Writing.',
+          targetPaper: 2
+        });
+      }
+    } else if (timeLeft <= 13 * 60 && timeLeft > 5 * 60 && !triggeredMilestones.p2) {
+      setTriggeredMilestones((prev) => ({ ...prev, p2: true }));
+      if (activePaper !== 3) {
+        sound.playClick();
+        setPacingAlert({
+          message: '13:00 left! Checkpoint reached: jump to Paper 3 (Writing) now so you have time for sentences, punctuation, and the guided interview.',
+          targetPaper: 3
+        });
+      }
+    } else if (timeLeft <= 5 * 60 && timeLeft > 0 && !triggeredMilestones.last5) {
+      setTriggeredMilestones((prev) => ({ ...prev, last5: true }));
+      sound.playClick();
+      setPacingAlert({
+        message: 'Final 5 Minutes! Check any blank answers across Papers 1–3 and click Finish & Grade All 3 Papers before 00:00.'
+      });
+    }
+  }, [timeLeft, examMode, fullExamSubmitted, isTimerRunning, activePaper, triggeredMilestones]);
 
   const formatTime = (secs: number) => {
     const mins = Math.floor(secs / 60);
@@ -430,7 +478,74 @@ export default function SATMockExam({
     return score; // Total out of 20 Marks
   };
 
+  const resetAllPapersState = () => {
+    humanVoice.stop();
+    setPlayingAudioId(null);
+    setP1Answers({});
+    setP1Submitted(false);
+    setP2Answers({});
+    setP2Submitted(false);
+    setP3Anagrams({});
+    setP3SentenceOrders({});
+    setP3LineOrder(ASAS_PAPER_3_PART2_LINES.scrambledLines);
+    setP3PunctuationText(ASAS_PAPER_3_PART3_PUNCTUATION.brokenMessage);
+    setP3ClozeWords(['', '', '', '']);
+    setP3DialogueTurns({});
+    setP3Submitted(false);
+    setCheckedPractice({});
+    setRevealedHints({});
+    setShowTranscripts({});
+    setFullExamSubmitted(false);
+    setIsAutoSubmitted(false);
+    setPacingAlert(null);
+    setTriggeredMilestones({});
+    setPaperTimeSpent({ 1: 0, 2: 0, 3: 0 });
+    setTimeLeft(TOTAL_EXAM_SECONDS);
+  };
+
+  const startFullTimedTest = () => {
+    sound.playClick();
+    resetAllPapersState();
+    setExamMode('exam');
+    setActivePaper(1);
+    setIsTimerRunning(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const submitAllThreePapers = (auto = false) => {
+    const s1 = scorePaper1();
+    const s2 = scorePaper2();
+    const s3 = scorePaper3();
+    humanVoice.stop();
+    setPlayingAudioId(null);
+    setP1Submitted(true);
+    setP2Submitted(true);
+    setP3Submitted(true);
+    setFullExamSubmitted(true);
+    setIsAutoSubmitted(auto);
+    setIsTimerRunning(false);
+    setPacingAlert(null);
+    onSaveMockScore(1, s1, 34);
+    onSaveMockScore(2, s2, 17);
+    onSaveMockScore(3, s3, 20);
+    if (!auto) sound.playFanfare();
+    if (s1 + s2 + s3 >= 50) confetti({ particleCount: 110, spread: 75, origin: { y: 0.6 } });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Auto-submit all 3 papers if 45-minute countdown reaches 00:00
+  useEffect(() => {
+    if (examMode === 'exam' && timeLeft === 0 && !fullExamSubmitted) {
+      submitAllThreePapers(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [examMode, timeLeft, fullExamSubmitted]);
+
   const handleSubmitPaper = () => {
+    if (examMode === 'exam') {
+      submitAllThreePapers(false);
+      return;
+    }
     if (activePaper === 1) {
       const s = scorePaper1();
       setP1Submitted(true);
@@ -450,12 +565,15 @@ export default function SATMockExam({
       sound.playFanfare();
       if (s >= 15) confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } });
     }
-    setIsTimerRunning(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleResetPaper = () => {
     sound.playClick();
+    if (examMode === 'exam') {
+      startFullTimedTest();
+      return;
+    }
     if (activePaper === 1) {
       setP1Answers({});
       setP1Submitted(false);
@@ -475,8 +593,6 @@ export default function SATMockExam({
     }
     setCheckedPractice({});
     setRevealedHints({});
-    setTimeLeft(45 * 60);
-    setIsTimerRunning(false);
   };
 
   // Helper to move Paper 3 Q8 line strip
@@ -513,6 +629,25 @@ export default function SATMockExam({
   const p1Score = p1Submitted ? scorePaper1() : null;
   const p2Score = p2Submitted ? scorePaper2() : null;
   const p3Score = p3Submitted ? scorePaper3() : null;
+
+  const p1AnsweredCount = ASAS_PAPER_1_QUESTIONS.filter((q) => (p1Answers[q.id] || '').trim().length > 0).length;
+  const p2AnsweredCount = ASAS_PAPER_2_QUESTIONS.filter((q) => (p2Answers[q.id] || '').trim().length > 0).length;
+  const p3AnsweredCount =
+    ASAS_PAPER_3_PART1.filter((item) => (p3Anagrams[item.id] || '').trim().length > 0).length +
+    ASAS_PAPER_3_PART2_SENTENCES.filter((item) => (p3SentenceOrders[item.id] || '').trim().length > 0).length +
+    (p3LineOrder.join('|') !== ASAS_PAPER_3_PART2_LINES.scrambledLines.join('|') ? 1 : 0) +
+    (p3PunctuationText !== ASAS_PAPER_3_PART3_PUNCTUATION.brokenMessage ? 1 : 0) +
+    (p3ClozeWords.some(Boolean) ? 1 : 0) +
+    (ASAS_PAPER_3_PART4_DIALOGUE.turns.some((t) => (p3DialogueTurns[t.id] || '').trim().length > 0) ? 1 : 0);
+
+  const switchPaper = (paper: 1 | 2 | 3) => {
+    setActivePaper(paper);
+    setPacingAlert(null);
+    humanVoice.stop();
+    setPlayingAudioId(null);
+    sound.playClick();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   // ===========================================================================
   // RENDER NOTICE FRAME FOR PAPER 1 PART 2
@@ -589,6 +724,7 @@ export default function SATMockExam({
                 onClick={() => {
                   setExamMode('practice');
                   setIsTimerRunning(false);
+                  setPacingAlert(null);
                   sound.playClick();
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase cursor-pointer ${
@@ -598,25 +734,38 @@ export default function SATMockExam({
                 Practice + Hints
               </button>
               <button
-                onClick={() => {
-                  setExamMode('exam');
-                  setTimeLeft(45 * 60);
-                  setIsTimerRunning(true);
-                  sound.playClick();
-                }}
+                onClick={startFullTimedTest}
                 className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase cursor-pointer ${
                   examMode === 'exam' ? 'bg-[#560e51] text-[#78c222]' : 'text-[#560e51]'
                 }`}
               >
-                45m Timed Mode
+                45m 3-Paper Timed Test
               </button>
             </div>
 
             {examMode === 'exam' && (
-              <div className="px-3.5 py-2 bg-amber-100 text-[#560e51] rounded-xl border-2 border-[#560e51] font-mono font-black text-xs flex items-center gap-1.5">
-                <Clock className="h-4 w-4" />
-                <span>{formatTime(timeLeft)}</span>
-              </div>
+              <>
+                <div
+                  className={`px-3.5 py-2 rounded-xl border-2 border-[#560e51] font-mono font-black text-xs flex items-center gap-1.5 ${
+                    timeLeft <= 5 * 60 ? 'bg-rose-100 text-rose-800 animate-pulse' : 'bg-amber-100 text-[#560e51]'
+                  }`}
+                >
+                  <Clock className="h-4 w-4" />
+                  <span>{formatTime(timeLeft)} / 45:00</span>
+                </div>
+                {!fullExamSubmitted && (
+                  <button
+                    onClick={() => {
+                      setIsTimerRunning((r) => !r);
+                      sound.playClick();
+                    }}
+                    className="px-3 py-2 bg-white hover:bg-fuchsia-50 text-[#560e51] font-black text-xs uppercase rounded-xl border-2 border-[#560e51] flex items-center gap-1 cursor-pointer"
+                  >
+                    {isTimerRunning ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                    <span>{isTimerRunning ? 'Pause' : 'Resume'}</span>
+                  </button>
+                )}
+              </>
             )}
 
             <button
@@ -624,19 +773,113 @@ export default function SATMockExam({
               className="px-3 py-2 bg-white hover:bg-rose-50 text-rose-700 font-black text-xs uppercase rounded-xl border-2 border-rose-300 flex items-center gap-1 cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reset Paper</span>
+              <span>{examMode === 'exam' ? 'Restart 45m Test' : 'Reset Paper'}</span>
             </button>
           </div>
         </div>
 
+        {/* 45-MINUTE TIME MANAGEMENT BAR (ACTIVE IN 45M 3-PAPER TIMED TEST) */}
+        {examMode === 'exam' && (
+          <div className="p-4 bg-[#fefaf0] rounded-2xl border-3 border-[#560e51] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="text-[11px] font-mono font-black uppercase text-[#9b2c98]">
+                  ⏱️ 1-Day Exam Time Manager (45 Minutes Total Across All 3 Papers)
+                </span>
+                <p className="text-xs font-bold text-slate-700">
+                  Suggested Pace: <strong>20m Paper 1</strong> → <strong>12m Paper 2</strong> → <strong>13m Paper 3</strong>. Click any paper card below to switch without losing your answers or timer!
+                </p>
+              </div>
+              {!fullExamSubmitted && (
+                <button
+                  onClick={() => submitAllThreePapers(false)}
+                  className="px-4 py-2 bg-[#78c222] hover:bg-[#68ab1c] text-[#560e51] font-black text-xs uppercase rounded-xl border-2 border-[#560e51] shadow-[2px_2px_0px_0px_#560e51] cursor-pointer flex items-center gap-1.5 shrink-0"
+                >
+                  <FileCheck2 className="h-4 w-4" />
+                  <span>Finish &amp; Grade All 3 Papers (71)</span>
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+              {([
+                { paper: 1 as const, label: 'Paper 1 · Reading', answered: p1AnsweredCount, total: 34, target: PAPER_TARGET_SECONDS[1], targetLabel: '20:00' },
+                { paper: 2 as const, label: 'Paper 2 · Listening', answered: p2AnsweredCount, total: 17, target: PAPER_TARGET_SECONDS[2], targetLabel: '12:00' },
+                { paper: 3 as const, label: 'Paper 3 · Writing', answered: p3AnsweredCount, total: 11, target: PAPER_TARGET_SECONDS[3], targetLabel: '13:00' }
+              ]).map((item) => {
+                const spent = paperTimeSpent[item.paper];
+                const pct = Math.min(100, Math.round((spent / item.target) * 100));
+                const overBudget = spent > item.target;
+                const nearBudget = spent >= item.target * 0.8 && !overBudget;
+                return (
+                  <button
+                    key={item.paper}
+                    type="button"
+                    onClick={() => switchPaper(item.paper)}
+                    className={`p-3 rounded-xl border-2 text-left cursor-pointer transition-all space-y-1.5 ${
+                      activePaper === item.paper
+                        ? 'bg-white border-[#560e51] ring-2 ring-[#9b2c98]'
+                        : 'bg-white/70 border-[#560e51]/40 hover:border-[#560e51]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs font-black text-[#560e51]">
+                      <span>{item.label}</span>
+                      <span className="font-mono text-[11px] bg-fuchsia-50 px-2 py-0.5 rounded border border-[#560e51]/30">
+                        {item.answered}/{item.total} done
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] font-mono font-bold">
+                      <span className={overBudget ? 'text-rose-700 font-black' : nearBudget ? 'text-amber-700' : 'text-slate-600'}>
+                        Used: {formatTime(spent)} / {item.targetLabel}
+                      </span>
+                      <span className={overBudget ? 'text-rose-700 font-black' : nearBudget ? 'text-amber-700' : 'text-emerald-700'}>
+                        {overBudget ? 'Move On!' : nearBudget ? 'Wrap Up' : 'On Pace'}
+                      </span>
+                    </div>
+                    <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full transition-all ${overBudget ? 'bg-rose-500' : nearBudget ? 'bg-amber-400' : 'bg-[#78c222]'}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {pacingAlert && (
+              <div className="p-3 bg-amber-100 border-2 border-[#560e51] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-black text-[#560e51]">
+                  <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0" />
+                  <span>{pacingAlert.message}</span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {pacingAlert.targetPaper && (
+                    <button
+                      type="button"
+                      onClick={() => switchPaper(pacingAlert.targetPaper!)}
+                      className="px-3 py-1.5 bg-[#560e51] text-[#78c222] text-xs font-black uppercase rounded-lg cursor-pointer"
+                    >
+                      Go to Paper {pacingAlert.targetPaper} →
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPacingAlert(null)}
+                    className="px-2.5 py-1.5 bg-white text-[#560e51] text-xs font-black rounded-lg border border-[#560e51] cursor-pointer"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* 3 PAPER SELECTOR TABS */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2">
           <button
-            onClick={() => {
-              setActivePaper(1);
-              humanVoice.stop();
-              sound.playClick();
-            }}
+            onClick={() => switchPaper(1)}
             className={`p-4 rounded-2xl border-3 border-[#560e51] text-left cursor-pointer transition-all flex items-center justify-between ${
               activePaper === 1
                 ? 'bg-[#9b2c98] text-white shadow-[4px_4px_0px_0px_#560e51]'
@@ -645,13 +888,13 @@ export default function SATMockExam({
           >
             <div>
               <span className={`text-[10px] font-mono font-black uppercase block ${activePaper === 1 ? 'text-lime-200' : 'text-[#9b2c98]'}`}>
-                Reading &amp; Usage · 45 mins
+                Reading &amp; Usage · ~20m target
               </span>
               <span className="text-base font-black uppercase flex items-center gap-1.5">
                 <BookOpen className="h-4 w-4" /> Paper 1 (34 Marks)
               </span>
             </div>
-            {(p1Score !== null || progress.paper1Score !== undefined && progress.paper1Score !== null) && (
+            {(p1Score !== null || (progress.paper1Score !== undefined && progress.paper1Score !== null)) && (
               <span className="px-2.5 py-1 bg-[#78c222] text-[#560e51] font-mono font-black text-xs rounded-lg border border-[#560e51]">
                 {p1Score !== null ? p1Score : progress.paper1Score}/34
               </span>
@@ -659,11 +902,7 @@ export default function SATMockExam({
           </button>
 
           <button
-            onClick={() => {
-              setActivePaper(2);
-              humanVoice.stop();
-              sound.playClick();
-            }}
+            onClick={() => switchPaper(2)}
             className={`p-4 rounded-2xl border-3 border-[#560e51] text-left cursor-pointer transition-all flex items-center justify-between ${
               activePaper === 2
                 ? 'bg-[#78c222] text-[#560e51] shadow-[4px_4px_0px_0px_#560e51]'
@@ -672,13 +911,13 @@ export default function SATMockExam({
           >
             <div>
               <span className={`text-[10px] font-mono font-black uppercase block ${activePaper === 2 ? 'text-[#560e51]' : 'text-[#43780a]'}`}>
-                Listening · 45 mins
+                Listening · ~12m target
               </span>
               <span className="text-base font-black uppercase flex items-center gap-1.5">
                 <Headphones className="h-4 w-4" /> Paper 2 (17 Marks)
               </span>
             </div>
-            {(p2Score !== null || progress.paper2Score !== undefined && progress.paper2Score !== null) && (
+            {(p2Score !== null || (progress.paper2Score !== undefined && progress.paper2Score !== null)) && (
               <span className="px-2.5 py-1 bg-[#560e51] text-white font-mono font-black text-xs rounded-lg border border-[#560e51]">
                 {p2Score !== null ? p2Score : progress.paper2Score}/17
               </span>
@@ -686,11 +925,7 @@ export default function SATMockExam({
           </button>
 
           <button
-            onClick={() => {
-              setActivePaper(3);
-              humanVoice.stop();
-              sound.playClick();
-            }}
+            onClick={() => switchPaper(3)}
             className={`p-4 rounded-2xl border-3 border-[#560e51] text-left cursor-pointer transition-all flex items-center justify-between ${
               activePaper === 3
                 ? 'bg-[#560e51] text-white shadow-[4px_4px_0px_0px_#78c222]'
@@ -699,13 +934,13 @@ export default function SATMockExam({
           >
             <div>
               <span className={`text-[10px] font-mono font-black uppercase block ${activePaper === 3 ? 'text-[#78c222]' : 'text-amber-700'}`}>
-                Writing · 45 mins
+                Writing · ~13m target
               </span>
               <span className="text-base font-black uppercase flex items-center gap-1.5">
                 <PenTool className="h-4 w-4" /> Paper 3 (20 Marks)
               </span>
             </div>
-            {(p3Score !== null || progress.paper3Score !== undefined && progress.paper3Score !== null) && (
+            {(p3Score !== null || (progress.paper3Score !== undefined && progress.paper3Score !== null)) && (
               <span className="px-2.5 py-1 bg-[#78c222] text-[#560e51] font-mono font-black text-xs rounded-lg border border-white">
                 {p3Score !== null ? p3Score : progress.paper3Score}/20
               </span>
@@ -713,8 +948,67 @@ export default function SATMockExam({
           </button>
         </div>
 
-        {/* RESULT BANNER FOR CURRENT PAPER */}
-        {((activePaper === 1 && p1Submitted) || (activePaper === 2 && p2Submitted) || (activePaper === 3 && p3Submitted)) && (
+        {/* COMBINED 45-MINUTE 3-PAPER REPORT CARD (EXAM MODE) */}
+        {examMode === 'exam' && fullExamSubmitted && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="p-5 sm:p-6 bg-lime-100 rounded-2xl border-3 border-[#560e51] shadow-[5px_5px_0px_0px_#560e51] space-y-4"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <Award className="h-10 w-10 text-[#560e51] shrink-0" />
+                <div>
+                  <span className="text-[11px] font-mono font-black uppercase text-[#43780a]">
+                    {isAutoSubmitted ? "Time's Up! 45:00 Auto-Submitted" : '45-Minute 3-Paper Test Complete!'}
+                  </span>
+                  <h3 className="text-xl font-black text-[#560e51] uppercase">
+                    Total Score: {(p1Score || 0) + (p2Score || 0) + (p3Score || 0)} / 71 Marks ({Math.round((((p1Score || 0) + (p2Score || 0) + (p3Score || 0)) / 71) * 100)}%)
+                  </h3>
+                  <p className="text-xs font-bold text-slate-800">
+                    Total Time Used: <strong>{formatTime(TOTAL_EXAM_SECONDS - timeLeft)}</strong> out of 45:00. Switch papers above to review every answer!
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={startFullTimedTest}
+                className="px-4 py-2.5 bg-[#560e51] text-[#78c222] font-black text-xs uppercase rounded-xl cursor-pointer shrink-0"
+              >
+                New 45m Timed Attempt
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-3 bg-white rounded-xl border-2 border-[#560e51] text-xs font-bold">
+                <span className="text-[#9b2c98] font-black uppercase block">Paper 1 · Reading</span>
+                <div className="text-lg font-black text-[#560e51] font-mono">{p1Score}/34</div>
+                <div className="text-[11px] text-slate-600">Time: {formatTime(paperTimeSpent[1])} (Target 20:00)</div>
+              </div>
+              <div className="p-3 bg-white rounded-xl border-2 border-[#560e51] text-xs font-bold">
+                <span className="text-[#43780a] font-black uppercase block">Paper 2 · Listening</span>
+                <div className="text-lg font-black text-[#560e51] font-mono">{p2Score}/17</div>
+                <div className="text-[11px] text-slate-600">Time: {formatTime(paperTimeSpent[2])} (Target 12:00)</div>
+              </div>
+              <div className="p-3 bg-white rounded-xl border-2 border-[#560e51] text-xs font-bold">
+                <span className="text-amber-700 font-black uppercase block">Paper 3 · Writing</span>
+                <div className="text-lg font-black text-[#560e51] font-mono">{p3Score}/20</div>
+                <div className="text-[11px] text-slate-600">Time: {formatTime(paperTimeSpent[3])} (Target 13:00)</div>
+              </div>
+            </div>
+
+            <p className="text-xs font-bold bg-white/90 p-3 rounded-xl border border-[#560e51]/30 text-[#560e51]">
+              ⏱️ <strong>Pacing Coach Tip:</strong>{' '}
+              {paperTimeSpent[1] > PAPER_TARGET_SECONDS[1] + 120
+                ? 'You spent over 22 minutes on Paper 1. On exam day, move briskly through Parts 1–3 (~8 mins) so Paper 2 and Paper 3 do not feel rushed!'
+                : p3AnsweredCount < 11
+                ? 'Try reaching Paper 3 with at least 13 minutes left on the clock so you have time to finish the word-box cloze and 4-turn guided dialogue.'
+                : 'Great time management across all three papers! Stick to your 20m / 12m / 13m rhythm on exam day.'}
+            </p>
+          </motion.div>
+        )}
+
+        {/* RESULT BANNER FOR SINGLE PAPER IN PRACTICE MODE */}
+        {examMode === 'practice' && ((activePaper === 1 && p1Submitted) || (activePaper === 2 && p2Submitted) || (activePaper === 3 && p3Submitted)) && (
           <motion.div
             initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -1118,14 +1412,33 @@ export default function SATMockExam({
           </section>
 
           {!p1Submitted && (
-            <div className="flex justify-center pt-2">
-              <button
-                onClick={handleSubmitPaper}
-                className="px-8 py-4 bg-[#78c222] hover:bg-[#68ab1c] text-[#560e51] font-black text-sm sm:text-base uppercase rounded-2xl border-4 border-[#560e51] shadow-[6px_6px_0px_0px_#560e51] cursor-pointer flex items-center gap-2"
-              >
-                <FileCheck2 className="h-5 w-5" />
-                <span>Submit &amp; Grade Paper 1 (34 Marks)</span>
-              </button>
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              {examMode === 'exam' ? (
+                <>
+                  <button
+                    onClick={() => switchPaper(2)}
+                    className="px-8 py-4 bg-[#78c222] hover:bg-[#68ab1c] text-[#560e51] font-black text-sm sm:text-base uppercase rounded-2xl border-4 border-[#560e51] shadow-[6px_6px_0px_0px_#560e51] cursor-pointer flex items-center gap-2"
+                  >
+                    <span>Next: Paper 2 (Listening)</span>
+                    <ArrowRight className="h-5 w-5" />
+                  </button>
+                  <button
+                    onClick={() => submitAllThreePapers(false)}
+                    className="px-6 py-4 bg-white hover:bg-fuchsia-50 text-[#560e51] font-black text-xs sm:text-sm uppercase rounded-2xl border-3 border-[#560e51] cursor-pointer flex items-center gap-2"
+                  >
+                    <FileCheck2 className="h-4 w-4" />
+                    <span>Finish &amp; Grade All 3 Papers</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  onClick={handleSubmitPaper}
+                  className="px-8 py-4 bg-[#78c222] hover:bg-[#68ab1c] text-[#560e51] font-black text-sm sm:text-base uppercase rounded-2xl border-4 border-[#560e51] shadow-[6px_6px_0px_0px_#560e51] cursor-pointer flex items-center gap-2"
+                >
+                  <FileCheck2 className="h-5 w-5" />
+                  <span>Submit &amp; Grade Paper 1 (34 Marks)</span>
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -1400,14 +1713,33 @@ export default function SATMockExam({
           </section>
 
           {!p2Submitted && (
-            <div className="flex justify-center pt-2">
-              <button
-                onClick={handleSubmitPaper}
-                className="px-8 py-4 bg-[#9b2c98] hover:bg-[#7d217a] text-white font-black text-sm sm:text-base uppercase rounded-2xl border-4 border-[#560e51] shadow-[6px_6px_0px_0px_#560e51] cursor-pointer flex items-center gap-2"
-              >
-                <FileCheck2 className="h-5 w-5" />
-                <span>Submit &amp; Grade Paper 2 (17 Marks)</span>
-              </button>
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              {examMode === 'exam' ? (
+                <>
+                  <button
+                    onClick={() => switchPaper(3)}
+                    className="px-8 py-4 bg-[#560e51] hover:bg-[#420a3e] text-[#78c222] font-black text-sm sm:text-base uppercase rounded-2xl border-4 border-[#560e51] shadow-[6px_6px_0px_0px_#78c222] cursor-pointer flex items-center gap-2"
+                  >
+                    <span>Next: Paper 3 (Writing)</span>
+                    <ArrowRight className="h-5 w-5" />
+                  </button>
+                  <button
+                    onClick={() => submitAllThreePapers(false)}
+                    className="px-6 py-4 bg-white hover:bg-fuchsia-50 text-[#560e51] font-black text-xs sm:text-sm uppercase rounded-2xl border-3 border-[#560e51] cursor-pointer flex items-center gap-2"
+                  >
+                    <FileCheck2 className="h-4 w-4" />
+                    <span>Finish &amp; Grade All 3 Papers</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  onClick={handleSubmitPaper}
+                  className="px-8 py-4 bg-[#9b2c98] hover:bg-[#7d217a] text-white font-black text-sm sm:text-base uppercase rounded-2xl border-4 border-[#560e51] shadow-[6px_6px_0px_0px_#560e51] cursor-pointer flex items-center gap-2"
+                >
+                  <FileCheck2 className="h-5 w-5" />
+                  <span>Submit &amp; Grade Paper 2 (17 Marks)</span>
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -1868,7 +2200,11 @@ export default function SATMockExam({
                 className="px-8 py-4 bg-[#78c222] hover:bg-[#68ab1c] text-[#560e51] font-black text-sm sm:text-base uppercase rounded-2xl border-4 border-[#560e51] shadow-[6px_6px_0px_0px_#560e51] cursor-pointer flex items-center gap-2"
               >
                 <FileCheck2 className="h-5 w-5" />
-                <span>Submit &amp; Grade Paper 3 (20 Marks)</span>
+                <span>
+                  {examMode === 'exam'
+                    ? 'Finish & Grade All 3 Papers (71 Marks)'
+                    : 'Submit & Grade Paper 3 (20 Marks)'}
+                </span>
               </button>
             </div>
           )}
