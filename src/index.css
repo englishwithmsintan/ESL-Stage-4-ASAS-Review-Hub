@@ -1,0 +1,44 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..800&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400;700;800&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Space Grotesk", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  
+  --color-auliya-magenta: #9b2c98;
+  --color-auliya-magenta-dark: #560e51;
+  --color-auliya-magenta-light: #fdf2fe;
+  --color-auliya-green: #78c222;
+  --color-auliya-green-dark: #43780a;
+  --color-auliya-green-light: #f1fbe5;
+}
+
+.flashcard-scene {
+  perspective: 1200px;
+  -webkit-perspective: 1200px;
+}
+
+.flashcard-inner {
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.flashcard-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.flashcard-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flashcard-front {
+  transform: rotateY(0deg) translateZ(1px);
+}
+
+.flashcard-back {
+  transform: rotateY(180deg) translateZ(1px);
+}
+
